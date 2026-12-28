@@ -1,0 +1,51 @@
+name: Build CALY test kernel
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-19 lld-19 llvm-19 bc bison flex libssl-dev libelf-dev libdw-dev dwarves cpio
+
+      - name: Get sources
+        run: |
+          git clone --depth 1 -b CALY-Opera https://github.com/MrMiy4mo-spacewar/CalamityKernel-spacewar src
+          git clone -b v3.4.2 https://github.com/KernelSU-Next/KernelSU-Next src/KernelSU-Next
+
+      - name: Patch
+        run: |
+          cd src
+          ln -s ../KernelSU-Next/kernel drivers/kernelsu
+          (cd KernelSU-Next && patch -p4 < ../caly-spacewar/patches/01-kernelsu-next-342-arm64-orig-x0-73.patch)
+          python3 - <<'PY'
+          p = 'kernel/sys.c'
+          s = open(p).read()
+          old = 'if (!strcmp(current->comm, "netbpfload")) {'
+          assert s.count(old) == 1
+          new = 'if (!strcmp(current->comm, "netbpfload") || !strcmp(current->comm, "bpfloader") || !strcmp(current->comm, "netd")) {'
+          open(p, 'w').write(s.replace(old, new))
+          PY
+
+      - name: Build
+        run: |
+          cd src
+          mkdir out
+          cp ../caly.config out/.config
+          scripts/config --file out/.config -d LOCALVERSION_AUTO
+          make O=out ARCH=arm64 LLVM=-19 LOCALVERSION= olddefconfig
+          make O=out ARCH=arm64 LLVM=-19 LOCALVERSION= -j$(nproc) Image
+          cat out/include/config/kernel.release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caly-test-kernel
+          path: |
+            src/out/arch/arm64/boot/Image
+            src/out/vmlinux.symvers
+            src/out/.config
+          include-hidden-files: true
