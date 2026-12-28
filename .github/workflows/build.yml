@@ -34,18 +34,17 @@ jobs:
       - name: Build
         run: |
           cd src
-          mkdir out
-          cp ../caly.config out/.config
-          scripts/config --file out/.config -d LOCALVERSION_AUTO
-          make O=out ARCH=arm64 LLVM=-19 LOCALVERSION= olddefconfig
-          make O=out ARCH=arm64 LLVM=-19 LOCALVERSION= -j$(nproc) Image
-          cat out/include/config/kernel.release
+          cp ../caly.config .config
+          scripts/config --file .config -d LOCALVERSION_AUTO
+          make ARCH=arm64 LLVM=-19 LOCALVERSION= olddefconfig
+          make ARCH=arm64 LLVM=-19 LOCALVERSION= -j$(nproc) Image
+          cat include/config/kernel.release
 
       - uses: actions/upload-artifact@v4
         with:
           name: caly-test-kernel
           path: |
-            src/out/arch/arm64/boot/Image
-            src/out/vmlinux.symvers
-            src/out/.config
+            src/arch/arm64/boot/Image
+            src/vmlinux.symvers
+            src/.config
           include-hidden-files: true
